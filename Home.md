@@ -4,6 +4,9 @@ Everyone is welcome to contribute!
 
 (I'll write that documentation, but anything you want to make sure gets into such a page, dump it here!)
 
+## Caching (TODO)
+
+TODO: The caching has also changed in uproot4.
 
 ## Custom interpretations
 
