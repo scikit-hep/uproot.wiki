@@ -19,3 +19,9 @@ The rest of Uproot interfaces with [Chunk](https://uproot4.readthedocs.io/en/lat
 
 The interpretation of those bytes is out of scope for the physical layer: the physical layer only needs to deliver bytes (in futures) on demand.
 
+The two chunk-delivering methods that a [Source](https://uproot4.readthedocs.io/en/latest/uproot4.source.chunk.Source.html) must implement are
+
+   * [chunk](https://uproot4.readthedocs.io/en/latest/uproot4.source.chunk.Source.html#chunk) (singular), which takes a `start:stop` interval and returns one [Chunk](https://uproot4.readthedocs.io/en/latest/uproot4.source.chunk.Chunk.html), and
+   * [chunks](https://uproot4.readthedocs.io/en/latest/uproot4.source.chunk.Source.html#chunks) (plural), which takes a list of `(int, int)` pairs and a `notifications` [queue.Queue](https://docs.python.org/3/library/queue.html).
+
+The first method doesn't need much explanation. The [Chunk](https://uproot4.readthedocs.io/en/latest/uproot4.source.chunk.Chunk.html) it returns may be synchronous (its future is a trivial [NoFuture](https://uproot4.readthedocs.io/en/latest/uproot4.source.futures.NoFuture.html), recently renamed as `TrivialFuture`) or asynchronous, with some background thread delivering its value. This method is 
