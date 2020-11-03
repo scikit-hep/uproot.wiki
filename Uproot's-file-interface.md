@@ -1,0 +1,1 @@
+In this wiki, I'll document the interface that Uproot expects from `Source` classes, such as HTTPSource and XRootDSource.
