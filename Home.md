@@ -39,6 +39,13 @@ len(f4[branch])
 len(f4[branch].keys())  # note that this will also count nested entries
 # 118
 
+f4[branch].keys()
+# ['AAObject', 'AAObject/TObject', 'AAObject/TObject/fUniqueID', ...,
+#  'mc_trks/mc_trks.hit_ids', 'mc_trks/mc_trks.error_matrix', ...]
+
+len([k for k in f4[branch].keys() if "/" not in k])  # only top-level subbranches
+# 22
+
 f4[branch].num_entries
 # 10
 ```
