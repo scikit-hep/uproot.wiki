@@ -12,6 +12,8 @@ In `uproot4` the length is the number of sub entries (e.g. subbranches), similar
 to a Python `dict` where `len()` returns the number of keys/values.
 To get the number of entries, the `.num_entries` attribute can be used.
 
+See a more detailed explanation in https://github.com/scikit-hep/uproot4/issues/191#issuecomment-726889311
+
 ```python
 from skhep_testdata import data_path
 
