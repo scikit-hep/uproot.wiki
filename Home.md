@@ -4,6 +4,40 @@ Everyone is welcome to contribute!
 
 (I'll write that documentation, but anything you want to make sure gets into such a page, dump it here!)
 
+## Length of TTree/TBranchElements
+
+In `uproot3`, the length (`f["/a/path"].__len__()`, or `len(f["/a/path"])`) was
+corresponding to the actual length of the underlying data. In `uproot4` the
+length is the number of sub entries (e.g. subbranches):
+
+```python
+from skhep_testdata import data_path
+
+import uproot as uproot3
+import uproot4
+
+branch = "E/Evt"
+
+f3 = uproot3.open(data_path("uproot-issue431b.root"))
+f3[branch]
+# <TBranchElement b'Evt' at 0x00010f15f5e0>
+len(f3[branch])
+# 10
+f3[branch]["id"].array()
+# array([ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10], dtype=int32)
+
+
+f4 = uproot4.open(data_path("uproot-issue431b.root"))
+f4[branch]
+# <TBranchElement 'Evt' (22 subbranches) at 0x00010f37a2b0>
+
+len(f4[branch])
+# 22
+
+len(f4[branch].keys())
+# 118
+```
+
 ## Caching (TODO)
 
 TODO: The caching has also changed in uproot4.
