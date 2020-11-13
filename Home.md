@@ -7,8 +7,10 @@ Everyone is welcome to contribute!
 ## Length of TTree/TBranchElements
 
 In `uproot3`, the length (`f["/a/path"].__len__()`, or `len(f["/a/path"])`) was
-corresponding to the actual length of the underlying data. In `uproot4` the
-length is the number of sub entries (e.g. subbranches):
+corresponding to the actual length of the underlying data (number of entries).
+In `uproot4` the length is the number of sub entries (e.g. subbranches), similar
+to a Python `dict` where `len()` returns the number of keys/values.
+To get the number of entries, the `.num_entries` attribute can be used.
 
 ```python
 from skhep_testdata import data_path
@@ -34,8 +36,11 @@ f4[branch]
 len(f4[branch])
 # 22
 
-len(f4[branch].keys())
+len(f4[branch].keys())  # note that this will also count nested entries
 # 118
+
+f4[branch].num_entries
+# 10
 ```
 
 ## Caching (TODO)
