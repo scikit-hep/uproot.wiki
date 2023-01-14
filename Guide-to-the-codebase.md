@@ -18,3 +18,17 @@ So almost all of the code, per line and per file, is for reading conventional RO
 
 ## How conventional ROOT I/O works
 
+A ROOT file consists of
+
+- the TFile header, which starts at byte 0 of the file and has one of two fixed sizes (one uses 32-bit pointers and the other uses 64-bit pointers);
+- the TStreamerInfo, which describes how to deserialize most classes—which byte means what—reading this is optional;
+- the root (no pun) TDirectory, which describes where to find named objects, including other TDirectories;
+- the named objects themselves, which can each be read separately, but must each be read in their entirety;
+- a few non-TDirectory classes (TTree and RNTuple are the only ones I know of) point to data beyond themselves;
+- chunks of data associated with a TTree (TBasket) or RNTuple (RBlob);
+- the TFree list, which keeps track of which parts of the ROOT file are unoccupied by real data. This is necessary because a ROOT file is like a little filesystem that can get fragmented (deleting an object does not mean that all subsequent objects are copy-shifted to fill the gap). This can be completely ignored when _reading_ a ROOT file.
+
+When we read a ROOT file with Uproot, we assume that it is in read-only mode and that other processes are not changing the file while we read it. C++ ROOT does not make this assumption, which is considerably more complicated.
+
+When we write a ROOT file with Uproot, we assume that a single-threaded Uproot process is the only writer of that file. Again, C++ ROOT is more general, and thus more complex.
+
