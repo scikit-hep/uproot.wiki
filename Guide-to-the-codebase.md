@@ -74,3 +74,28 @@ Perhaps the biggest difference is in TTree-reading: ROOT is designed around iter
 
 Accordingly, normal access methods in ROOT hide the splitting of classes into sub-TBranches, so that the split-level is an optimization detail. Uproot always exposes each TBranch as an individual object to read—in this sense, Uproot is more low-level, since the way that you'd read a split TTree is different from the way you'd read an unsplit TTree.
 
+The equivalent of a C++ class in Uproot is a [Model](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/model.py). Model instances generally aren't created with a constructor, but are read directly from a ROOT file (with the `Model.read` classmethod). Rather than mapping C++ classes onto Python classes directly—mapping C++ members to Python attributes and the C++ class hierarchy onto the Python class hierarchy—Uproot's Models are representations of the C++ class as data:
+
+- C++ member data are in a `Model._members` dict
+- C++ object superclasses are in a `Model._bases` list
+
+so getting an inherited member from some model means checking the local dict, then recursively searching the members of the Model instances in the `Model._bases` list. There are Python methods for doing these searches, but C++ data are "held at arm's length" from Python itself.
+
+(Historical note: before Uproot 4, C++ classes and Python classes were directly mapped, but it was harder to maintain because "Uproot doing its own work" got mixed with "data acting like ROOT data.")
+
+The Model class name encodes the C++ class name-version pair through `classname_encode`/`classname_decode` functions. C++ class names include namespaces (`::`) and template instantiations (`<`, `>`, and `,`), which can't be included in a Python class name. These characters, as well as any underscore in the C++ name, are converted into hexadecimal codes surrounded by underscores. The whole name is prepended by `Model_` and appended by `_v#` where `#` is the class version number, so it's impossible to confuse a C++ class name for a Python Model name, even if the C++ name doesn't use any illegal characters.
+
+Here's an example:
+
+```python
+>>> cpp_name = "std::sorted_map<int,std::string>"
+>>> cpp_version = 6
+>>> model_name = uproot.model.classname_encode(cpp_name, cpp_version)
+>>> model_name
+'Model_std_3a3a_sorted_5f_map_3c_int_2c_std_3a3a_string_3e__v6'
+>>> uproot.model.classname_decode(model_name)
+('std::sorted_map<int,std::string>', 6)
+```
+
+You'll see a lot of `_3a3a_` (for `::`) and `_3c_` ... `_3e_` (for `<` ... `>`) in Model class names. Note that translating the underscores into `_5f_` (between `sorted` and `map`) ensures that the transformation is always reversible, and it's not possible to confuse any `_v#` suffixes that users put at the ends of their class names with ours.
+
