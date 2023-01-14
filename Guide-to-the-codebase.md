@@ -26,9 +26,17 @@ A ROOT file consists of
 - the named objects themselves, which can each be read separately, but must each be read in their entirety;
 - a few non-TDirectory classes (TTree and RNTuple are the only ones I know of) point to data beyond themselves;
 - chunks of data associated with a TTree (TBasket) or RNTuple (RBlob);
-- the TFree list, which keeps track of which parts of the ROOT file are unoccupied by real data. This is necessary because a ROOT file is like a little filesystem that can get fragmented (deleting an object does not mean that all subsequent objects are copy-shifted to fill the gap). This can be completely ignored when _reading_ a ROOT file.
+- the TFree list, which keeps track of which parts of the ROOT file are unoccupied by real data. This can be completely ignored when _reading_ a ROOT file.
 
 When we read a ROOT file with Uproot, we assume that it is in read-only mode and that other processes are not changing the file while we read it. C++ ROOT does not make this assumption, which is considerably more complicated.
 
 When we write a ROOT file with Uproot, we assume that a single-threaded Uproot process is the only writer of that file. Again, C++ ROOT is more general, and thus more complex.
+
+None of the objects listed above except the TFile header has a fixed location in the file. To know the byte location of any object, one must find it by following a chain from the TFile header to the root TDirectory to any subdirectory to the object and maybe to a TBasket if the object is a TTree.
+
+RNTuple has its own system of navigation, starting at a `ROOT::Experimental::RNTuple` instance, which is a conventional ROOT I/O object that can live in a TDirectory like any TTree or histogram, but its headers, footers, column metadata, etc., are all new, custom objects, exposed to the conventional ROOT I/O system as generic RBlobs.
+
+TBaskets and RBlobs can't be (or at least, aren't in practice) stored in a TDirectory.
+
+Addressing and reading/writing data in a ROOT file is like reading/writing data in RAM, but instead of pointers, we have seek positions. Most conventional ROOT I/O seek positions are 32-bit, but there are modes in which objects can point to other objects with 64-bit seek positions when necessary. A ROOT file can (and often does) have a mixture of 32-bit and 64-bit seek positions.
 
