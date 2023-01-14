@@ -129,12 +129,39 @@ However, those that can be serialized can be converted into PyROOT objects, and 
 
 ### Models and Behaviors
 
-C++ classes are loaded into Python Models without any of their class methods. For classes that we do not recognize—because the set of classes in ROOT is vast or because the set of classes users can define is infinite—
+C++ classes are loaded into Python Models without any of their class methods. For classes that we do not recognize—because the set of classes in ROOT is vast or because the set of classes users can define is infinite—there is no way to get the functionality of the C++ method other than to write it in Python.
 
+Some classes are important enough to Uproot's functionality or to HEP data analysis that they do have hand-written methods. These can't be Model methods, at least not for dynamically generated Models, so they are defined as mix-in classes: classes without constructors or non-transient data attributes that exist only to be superclasses of Models. They provide methods only, which can be "mixed in" to the Model class that manages the non-transient data. (I'm specifying "non-transient data" because some methods add hidden attributes to the class to cache expensive operations, but caches can be dropped and regenerated without loss of functionality.)
 
+Behaviors are defined in the [src/uproot/behaviors](https://github.com/scikit-hep/uproot5/tree/main/src/uproot/behaviors) module. These mix-ins get associated with new Model class objects automatically when the Model is first defined. This association (implemented in [src/uproot/behavior.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/behavior.py)) is by name: each submodule in the [src/uproot/behaviors](https://github.com/scikit-hep/uproot5/tree/main/src/uproot/behaviors) is named for the corresponding C++ class without template parameters, and there is a Python class in this submodule with the same name, which ultimately gets attached to the new Model.
 
+See [TGraph.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/behaviors/TGraph.py) for a typical example (written by an Uproot user) and [TParameter.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/behaviors/TParameter.py) for an example with C++ templates.
 
+The largest set of behaviors is in [TBranch.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/behaviors/TBranch.py), since this implements all TTree-handling (described in its own section, below).
 
 ### Non-Model classes
 
 Three classes representing ROOT data are not Models: ReadOnlyFile, ReadOnlyDirectory, and ReadOnlyKey (all defined in [src/uproot/reading.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/reading.py)).
+
+The entry point for most Uproot users, `uproot.open`, returns a ReadOnlyDirectory (the root directory) containing a ReadOnlyFile, which they can access through `ReadOnlyDirectory.file` (for access to streamers and other file-level things).
+
+ReadOnlyKeys are generally invisible to users. ReadOnlyKeys are the objects that actually fetch data and invoke the decompression, if necessary, by calling `decompress` from [compression.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/compression.py).
+
+ReadOnlyFile, ReadOnlyDirectory, ReadOnlyKey, TTree, and RNTuple are the only classes that can be used to read more of the file. They all have context managers so that
+
+```python
+with uproot.open("some_file.root") as file:
+    # do something
+```
+
+and even
+
+```python
+with uproot.open("some_file.root")["deeply/nested/object"] as obj:
+    # do something
+```
+
+close the file when Python exits the `with` statement. Each object that gets produced by reading from the file points back to the `_parent` that initiated the reading, all the way back to the ReadOnlyFile, so if it goes out of a `with` block scope, it can close the file through a chain of `__exit__` calls.
+
+Objects that can't be used to read more data from the file, such as histograms (anything but the five mentioned above), detach themselves from the ReadOnlyFile so that they are no longer "live" objects. They can be pickled and unpickled without having access to the original ROOT file, for instance. This is why ReadOnlyFile has a DetachedFile counterpart, to hold the file's information without the handle to read more data.
+
