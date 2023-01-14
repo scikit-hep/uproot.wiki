@@ -6,7 +6,7 @@ The purpose of Uproot is to provide an array-oriented, pure Python way of readin
 
 Although the style of programming is almost entirely imperative, not array-oriented like Awkward Array, there's a wide range in "depth" of code editing. Some changes would be "surface level," making a function more friendly/ergonomic to use, while others are "deep," manipulating low-level byte streams.
 
-## Structure
+## Uproot package structure
 
 All of the source code is in [src/uproot](https://github.com/scikit-hep/uproot5/tree/main/src/uproot). The [tests](https://github.com/scikit-hep/uproot5/tree/main/tests) are (roughly) numbered by PR or issue number, and the version number is controlled by [src/uproot/version.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/version.py) (_not_ by [pyproject.toml](https://github.com/scikit-hep/uproot5/blob/main/pyproject.toml), even though this is a hatchling-based project). If there is no [version.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/version.py) or it has a placeholder version, the information in this paragraph may be out-of-date. (Please update!)
 
@@ -17,6 +17,8 @@ Everything is for conventional ROOT I/O, not RNTuple, except for [models/RNTuple
 So almost all of the code, per line and per file, is for reading conventional ROOT I/O.
 
 ## How conventional ROOT I/O works
+
+### Overall file structure
 
 A ROOT file consists of
 
@@ -42,6 +44,8 @@ Also like addressing data in RAM, space has to be allocated and freed when objec
 
 A TDirectory consists of an array of TKeys, which specify the name, cycle number, title, class name, compressed size, uncompressed size, and seek position of the object. At the seek position, there's another TKey with nearly all the same fields, to characterize the object if you _didn't_ find it from a TDirectory (such as TBaskets and RBlobs). TDirectory and TKey are never compressed; the data they point to may be.
 
+### Serialization of C++ classes
+
 Any C++ class instance that ROOT's reflection understands (i.e. anything compiled by Cling) can be written to the file and read back later. What actually gets written are the data members of the C++ class—public and private—and none of the code. Class definitions change, and a ROOT file may be written with one version of a class (with members `x` and `y`, say) and read by a process in which the class has different members (`x`, `y`, and `z`). Thus, each class needs a numerical version—a single, increasing integer—and the ROOT file should have TStreamerInfo records for all the versions of all the classes it contains.
 
 ROOT files don't _always_ have TStreamerInfo records for all the classes they contain. Some very basic classes, defined before TStreamerInfo "dictionary" generation was automated, have TStreamerInfo records that don't seem to match the actual serialization or none at all. Also, the classes needed to read the TStreamerInfo can't be derived from TStreamerInfo itself. (This includes TStreamerInfo, all of the subclasses of TStreamerElement, TList, and TString.) Most often, files lacking TStreamerInfo records that are absolutely necessary for deserializing the objects were produced by hadd. (This comes up repeatedly in issues: there's nothing we can do if we don't have the TStreamerInfo.)
@@ -50,19 +54,27 @@ C++ ROOT has a large number of built-in classes. If a ROOT file contains objects
 
 It also sometimes happens that users compile non-release versions of ROOT (from GitHub or nightlies) and the C++ class name-version combinations in these ROOT executables have different TStreamerInfo from the same name-version combinations in released versions of ROOT. Uproot needs to be flexible with the assumptions it makes about how data are serialized. In practice, this means that Uproot makes up to two attempts to read each object: first using its built-in streamer knowledge (so that it doesn't need to read a file's TStreamerInfo) and if that files, it reads the file's TStreamerInfo and attempts to read the object again.
 
+### Objects in TTrees
+
 In principle, the serialization format of C++ class instances in TTrees is the same as the serialization format of the same class elsewhere, in a TDirectory, for instance. Some optimizations complicate that story, however.
 
 - Most often, objects in TTrees are "split" into their constituent fields, with one TBranch per field. This is why a TTree's TBranches can contain child TBranches, to keep track of which TBranches came from the same class. Even though this changes how the data are laid out, we _like_ split objects because (1) numerical data can be read much more quickly than if it had been embedded in classes, that would have to be iterated over, in Python, (2) if part of a class is unreadable for some reason, it's likely that the parts a user cares about are in numerical fields, which are readable as separate TBranches, and (3) if a user is only interested in a few members of a class, they don't have to read the other members at all. This last reason was the motivation for splitting in the first place. (RNTuple is based on splitting at all levels, everywhere, like Awkward Arrays.)
 - Normally, class instances are preceded by a 4-byte integer specifying the number of serialized bytes and a 2-byte class version. This applies not only to the top-level class named in the TDirectory (such as TH1F), but also its constituent superclasses (such as TH1, TNamed, TObject, ...) and members (such as TAxis, TObjArrays of TFunctions, ...). High bits in the 4-byte integer can specify that the class version will be skipped (saving 2 bytes per nested object), and some TBranches specify that all headers will be skipped (saving 6 bytes per object). We don't know where all of the indicators of whether headers are skipped or not are located, which is the source of a few issues.
 - TTree data has an additional mode called "memberwise splitting," which is indicated in the high bits of the 4-byte header. Memberwise splitting is like TBranch splitting but at a smaller level of granularity: instead of all members `x` of a TTree's classes being in TBranch `parent_branch.x` and all members `y` of that class being in TBranch `parent_branch.y`, a memberwise-split TBranch has all `x` contiguous for list items within an entry/event followed by all `y` within the same entry/event. They are not split between TBranches and they are not split between entries (which usually correspond to  events in HEP). Uproot has not implemented reading of memberwise-split data, except in one experimental case. We can, however, identify when memberwise splitting is used and raise an error.
 
+### Compression
+
 Whole objects—that is, each entire object with all its superclasses and members—addressed in a TDirectory can be compressed. Compression is identified by the compressed size being smaller than its uncompressed size. (Otherwise, we assume that it is not compressed.) In a TTree, compression is only applied at the level of a whole TBasket, which can contain many objects. A compressed object is a sequence of independently compressed blocks, each with a header (compression algorithm, compressed size, uncompressed size, and a checksum in the case of LZ4) and the compressed data. It's a sequence because the compressed data size can be larger than the largest expressible compressed size, which is a 3-byte number.
 
 The actual compression algorithm and compression level used may be entirely different from the `fCompress` specified in the TFile header, the TTree, and the TBranch that the data belongs to. For instance, TStreamerInfo blocks are often ZLIB compressed, even if the TFile specifies LZ4.
 
+### RNTuple
+
 As stated above, RNTuple is entirely different. After navigating to the `ROOT::Experimental::RNTuple" object (also called an "anchor"), a newly designed layout takes over, which has very little in common with the old ROOT I/O (one exception: compressed objects have the same format). This new format has a [specification](https://github.com/jblomer/root/blob/ntuple-binary-format-v1/tree/ntuple/v7/doc/specifications.md), so many of the problems we have finding information (e.g. about whether headers exist or not) wouldn't even come up. RNTuple is functionally equivalent to an Awkward/Apache Arrow/[Feather](https://arrow.apache.org/docs/python/feather.html) dataset on disk—fully split into columns, with metadata to find the columns and specify their data types.
 
 ## How Uproot represents ROOT I/O
+
+### Uproot design choices
 
 Uproot is not only an independent implementation of ROOT I/O, but also Python, rather than C++, so we make some different decisions from ROOT.
 
@@ -73,6 +85,8 @@ Uproot does not run Cling or any C++, so class methods are either reimplemented 
 Perhaps the biggest difference is in TTree-reading: ROOT is designed around iterating over TTree data, producing C++ class instances on demand and sometimes reusing a preallocated instance to avoid memory management in the loop, but Uproot is designed around filling arrays—NumPy, Awkward, or Pandas—for other libraries to perform computations on. Some TTrees are so large that the TBranches of interest can't be fully loaded into RAM, and for this case, [uproot.iterate](https://uproot.readthedocs.io/en/latest/uproot.behaviors.TBranch.iterate.html) loads contiguous sets of entries/events in each loop iteration, but this is an elaboration of the primary access method, which is about eagerly loading data into memory.
 
 Accordingly, normal access methods in ROOT hide the splitting of classes into sub-TBranches, so that the split-level is an optimization detail. Uproot always exposes each TBranch as an individual object to read—in this sense, Uproot is more low-level, since the way that you'd read a split TTree is different from the way you'd read an unsplit TTree.
+
+### C++ classes → Uproot Models
 
 The equivalent of a C++ class in Uproot is a [Model](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/model.py). Model instances generally aren't created with a constructor, but are read directly from a ROOT file (with the `Model.read` classmethod). Rather than mapping C++ classes onto Python classes directly—mapping C++ members to Python attributes and the C++ class hierarchy onto the Python class hierarchy—Uproot's Models are representations of the C++ class as data:
 
@@ -105,3 +119,22 @@ Models can be versionless (no `_v#` suffix in the name) or versioned; all dynami
 
 The [uproot.classes](https://github.com/scikit-hep/uproot5/blob/afd8deb3a18aabbd26b162efa2dcdf640f4329e6/src/uproot/__init__.py#L81) dict is the global collection of Model classes built so far. This dict maps C++ class names (strings) to versionless Model class definitions or a DispatchByVersion class object (see [src/uproot/model.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/model.py), which keeps a `known_versions` dict to map version numbers (integers) to versioned Model class definitions. Some of these DispatchByVersion class objects have been built by hand, such as those in [src/uproot/models/TAtt.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/models/TAtt.py).
 
+Sometimes, we can't actually build a Model class object, for a variety of reasons. At the very least, we build a Model whose name starts with `Unknown_` (rather than `Model_`) and put it in the `uproot.unknown_classes` dict. In some cases, these unknown objects can be skipped over, allowing subsequent data to be deserialized. In other cases, it can't, and deserializing an unknown Model instance raises an error.
+
+### Serializing (writing) Models
+
+Very few Models can be serialized, mostly just those that support Uproot's writing of histograms and TTrees. All of the serializable Models have hand-written serialization methods—generic serialization from TStreamerInfo has not been implemented.
+
+However, those that can be serialized can be converted into PyROOT objects, and all PyROOT objects can be converted into Uproot Models (if the Model class is in `uproot.classes`), using the functions in [src/uproot/pyroot.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/pyroot.py). These translations go through ROOT's TMessage system (serializing and deserializing in memory).
+
+### Models and Behaviors
+
+C++ classes are loaded into Python Models without any of their class methods. For classes that we do not recognize—because the set of classes in ROOT is vast or because the set of classes users can define is infinite—
+
+
+
+
+
+### Non-Model classes
+
+Three classes representing ROOT data are not Models: ReadOnlyFile, ReadOnlyDirectory, and ReadOnlyKey (all defined in [src/uproot/reading.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/reading.py)).
