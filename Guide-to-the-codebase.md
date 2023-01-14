@@ -8,4 +8,13 @@ Although the style of programming is almost entirely imperative, not array-orien
 
 ## Structure
 
-asdf
+All of the source code is in [src/uproot](https://github.com/scikit-hep/uproot5/tree/main/src/uproot). The [tests](https://github.com/scikit-hep/uproot5/tree/main/tests) are (roughly) numbered by PR or issue number, and the version number is controlled by [src/uproot/version.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/version.py) (_not_ by [pyproject.toml](https://github.com/scikit-hep/uproot5/blob/main/pyproject.toml), even though this is a hatchling-based project). If there is no [version.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/version.py) or it has a placeholder version, the information in this paragraph may be out-of-date. (Please update!)
+
+Within [src/uproot](https://github.com/scikit-hep/uproot5/tree/main/src/uproot), all of the files and directories are for reading except [writing](https://github.com/scikit-hep/uproot5/tree/main/src/uproot/writing), [sink](https://github.com/scikit-hep/uproot5/tree/main/src/uproot/sink), and [serialization.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/serialization.py), which are for writing. A few are shared, such as [models](https://github.com/scikit-hep/uproot5/tree/main/src/uproot/models), [_util.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/_util.py), [compression.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/compression.py), and [streamers.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/streamers.py).
+
+Everything is for conventional ROOT I/O, not RNTuple, except for [models/RNTuple.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/models/RNTuple.py) with some shared utilities in [compression.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/compression.py) and [const.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/const.py).
+
+So almost all of the code, per line and per file, is for reading conventional ROOT I/O.
+
+## How conventional ROOT I/O works
+
