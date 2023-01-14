@@ -165,3 +165,13 @@ close the file when Python exits the `with` statement. Each object that gets pro
 
 Objects that can't be used to read more data from the file, such as histograms (anything but the five mentioned above), detach themselves from the ReadOnlyFile so that they are no longer "live" objects. They can be pickled and unpickled without having access to the original ROOT file, for instance. This is why ReadOnlyFile has a DetachedFile counterpart, to hold the file's information without the handle to read more data.
 
+### Low-level Sources
+
+Uproot can read local files, files accessed through HTTP, and files accessed through XRootD. (Someday soon, any fsspec-enabled source may be added to the list, and the fsspec implementation may replace the direct HTTP and XRootD. See [#692](https://github.com/scikit-hep/uproot5/pull/692).) These backends are implemented through Sources in the [src/uproot/source](https://github.com/scikit-hep/uproot5/tree/main/src/uproot/source) module.
+
+Each Source has the same two interfaces for getting bytes from a file: if Uproot needs all the bytes between two seek locations, Uproot asks for `Source.chunk(start, stop)` and gets a [Chunk](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/source/chunk.py) back. A Chunk is potentially delayed data, like a future/promise, that waits for data when its `get` method is called (perhaps immediately). The `get` method returns a Python `bytes` object or a NumPy array.
+
+The second interface is `Source.chunks(ranges, notifications)`, which asks the backend for a set of data ranges as a list of `(start, stop)` pairs and provides a notification [Queue](https://docs.python.org/3/library/queue.html) which will receive events as data arrive. This is for TTree and RNTuple, which know up-front about all of the TBaskets/RBlobs a user wants to read. If a server permits it, all of these ranges are requested in one network round trip (a "multi-part GET" for HTTP and a "vector read" for XRootD), to avoid wasting latency with many small requests. The responses may come back in any order, so while the `Source.chunks` method immediately returns Chunk objects (which are futures/promises), the Chunks get filled asynchronously. The TTree code (and hopefully RNTuple) uses `notifications` to process the first to be filled first, rather than waiting on an unfilled Chunk while other Chunks are already filled.
+
+If a server does not accept multi-part/vector requests, HTTP and XRootD have fallback Sources that keep the server busy with a number of worker threads, by default 10. Either way, the Chunks are filled asynchronously and `notifications` is a good way to process data in the order that they are received.
+
