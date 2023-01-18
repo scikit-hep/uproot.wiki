@@ -44,6 +44,8 @@ Also like addressing data in RAM, space has to be allocated and freed when objec
 
 A TDirectory consists of an array of TKeys, which specify the name, cycle number, title, class name, compressed size, uncompressed size, and seek position of the object. At the seek position, there's another TKey with nearly all the same fields, to characterize the object if you _didn't_ find it from a TDirectory (such as TBaskets and RBlobs). TDirectory and TKey are never compressed; the data they point to may be.
 
+<img src="https://raw.githubusercontent.com/jpivarski-talks/2022-08-03-codas-hep-columnar-tutorial/main/img/terminology.svg" width="65%">
+
 ### Serialization of C++ classes
 
 Any C++ class instance that ROOT's reflection understands (i.e. anything compiled by Cling) can be written to the file and read back later. What actually gets written are the data members of the C++ class—public and private—and none of the code. Class definitions change, and a ROOT file may be written with one version of a class (with members `x` and `y`, say) and read by a process in which the class has different members (`x`, `y`, and `z`). Thus, each class needs a numerical version—a single, increasing integer—and the ROOT file should have TStreamerInfo records for all the versions of all the classes it contains.
@@ -193,8 +195,15 @@ When `Model.read` is done, a new Model instance has been created. This is the pa
 
 TTrees are a bit like TDirectories, at least in the sense that they can initiate more reading; the `Model_TTree_v#` instance contains metadata describing data names and types, and its behaviors (mixed in methods) seek elsewhere in the file to read TBasket data and reformat them into arrays (NumPy, Awkward, or Pandas).
 
+A TTree's data members include a TObjArray of TBranch objects, which contain most of the information: one TBranch for each "column" of data. (To make a table, the lengths of all the TBranches must be, and are, identical.) TBranches can contain sub-TBranches, but Uproot doesn't do much with this structure: the look-up functions are by default recursive (like the look-up functions in TDirectory). Most interior TBranches don't have any TBasket data anyway (exception: data with type TClonesArray).
 
+TBranches also have a TObjArray of TLeaf instances, and true to their name, a TLeaf does not have any child TLeaves. But that's where the tree-branch-leaf analogy stops. TBranch is primarily a pointer to data elsewhere in the file—it knows the seek locations of all of the TBaskets where the data are actually stored—and TLeaf primarily describes the data _type_. There are different TLeaf subclasses for all of the basic data types (e.g. TLeafI for 32-bit integer, TLeafD for 64-bit float), but information about more complex data types is stored elsewhere, such as the TStreamerInfo.
 
+Interior TBranches typically don't have any TLeaves and the "leaf" TBranches (sorry for the overloaded term!) typically have exactly one TLeaf. When a TBranch actually has more than one TLeaf, it's called a leaf-list and the data type it describes is an unsplit C `struct`. These aren't very common because these data can be and usually are written in "split" mode—one TBranch per `struct` member—and more complex data structures (C++ `class` with inheritance or any nestedness, particularly with variable-length arrays or `std::vector`) defer to TStreamerInfo anyway.
+
+(All of this is historical: more complex cases were added over the years, and they didn't use the preexisting mechanisms.)
+
+Uproot's approach is to read a whole `Model_TTree_v#` object (the metadata), including all of its TBranches and TLeaves (skipping some of the metadata that we don't use, for speed). TTree mix-in behaviors define such methods as `TBranch.array`, `HasBranches.arrays`, and `HasBranches.iterate`, where `HasBranches` is a mix-in for any Models that can contain TBranches (TTree and TBranch). These methods start identify seek points in the file corresponding to the requested TBaskets, request them from the Source with the `chunks` (plural) method, and interpret them as they come in, filling the arrays that are returned to the user. Interpretation is a major system in itself (next section).
 
 
 
