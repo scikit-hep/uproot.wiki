@@ -181,9 +181,9 @@ Because of the multithreaded backends, the "file object" that `with` opens and c
 
 The first step in data-reading/interpretation is the Source, which either provides one Chunk or a set of Chunks. Each Chunk is asynchronously filled on a background thread. The ReadOnlyFile object starts with a Chunk for the beginning of the file attached, and if this Chunk is big enough, some desired data (TStreamerInfo? the root TDirectory?) may already be in it, so all requests for a Chunk go through the `ReadOnlyFile.chunk` method.
 
-The only class that accesses a Chunk directly is a Cursor. Apart from its asynchronously loaded data, the Chunk is stateless—a Cursor represents "where we are in the file." It has methods for skipping bytes, interpreting a field, a ROOT-style string, an array, special types like Float16 and Double32, etc.
+The only class that accesses a Chunk directly is a Cursor. Apart from its asynchronously loaded data, the Chunk is stateless—a Cursor represents "where we are in the file." It has methods for skipping bytes, interpreting a field, a ROOT-style string, an array, special types like Float16 and Double32, etc. Cursors are frequently copied, to keep many "fingers" or "pins" at various points in the file, to be able to pick up reading where we left off. (This is part of the reason that everything would break if another process changes the file while Uproot is reading it.)
 
-The Cursor is directly accessed by a Model's reading code. This starts in the classmethod named `read`, which creates the Model instance and calls methods `numbytes_version` and `read_members` on it. Most Model subclasses only overload `read_members` (though some take control of `numbytes_version` to disable it, or the whole `read` process).
+Cursors are directly accessed by the code that constructs a Model instance. This starts in the classmethod named `read`, which creates the Model instance and calls methods `numbytes_version` and `read_members` on it. Most Model subclasses only overload `read_members` (though some take control of `numbytes_version` to disable it, or the whole `read` process).
 
 If part of a serialized object involves different classes for different instances (i.e. the class has a polymorphic pointer as a member), it goes through the `read_object_any` method of [src/uproot/deserialization.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/deserialization.py). This function might find that it's a `nullptr` (Python `None`), a new class (might trigger the creation of a new Model class), a new instance, or a previously-read instance, which makes it possible to construct cycles in the object graph. The Cursor carries a `refs` dict to keep track of previously-referenced data, which ROOT indicates with integer seek points.
 
@@ -191,7 +191,12 @@ When `Model.read` is done, a new Model instance has been created. This is the pa
 
 ### TTree reading
 
-This is next.
+TTrees are a bit like TDirectories, at least in the sense that they can initiate more reading; the `Model_TTree_v#` instance contains metadata describing data names and types, and its behaviors (mixed in methods) seek elsewhere in the file to read TBasket data and reformat them into arrays (NumPy, Awkward, or Pandas).
+
+
+
+
+
 
 
 
