@@ -211,7 +211,12 @@ A lot of what the `TBranch.array` and `HasBranches.arrays`/`HasBranches.iterate`
 
 It has this asynchronous structure because it can run in a parallel-processing mode (when `decompression_executor` and/or `interpretation_executor` are not `None`). The downside is that if anything goes wrong (it hasn't in a while), it could _hang_ here, spinning in the notification queue handler, waiting for notifications that will never come.
 
+The `HasBranches.arrays` function differs from `TBranch.array` in that it reads multiple TBranches, selecting them by `filter_name` or `expressions`. The `expressions` are strings interpreted as Python code, using the language module defined in [src/uproot/language/python.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/language/python.py). The idea was that more languages could be added, such as the `TTree::Draw` syntax that physicists are so familiar with, but that hasn't happened, at least not yet. (The [formulate](https://github.com/scikit-hep/formulate) package isn't in a good state yet.)
 
+TBaskets are chunks of data, which we interpret as a part of an array. The `TBranch.array`, `HasBranches.arrays`, `HasBranches.iterate`
+
+
+https://github.com/scikit-hep/uproot5/blob/main/src/uproot/models/TBasket.py
 
 
 ### Interpretations
