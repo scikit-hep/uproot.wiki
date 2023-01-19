@@ -247,9 +247,18 @@ The complete set of Interpretation types is:
 
 [src/uproot/interpretation/library.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/interpretation/library.py) defines the array backends. `NumPy` produces NumPy arrays, with `dtype="O"` if it needs to store non-numerical data (Model instances, usually), and its "package" type is a Python dict of arrays. `Awkward` produces Awkward Arrays, whose "package" type is an Awkward `RecordArray`. `Pandas` produces Pandas Series, with [awkward-pandas](https://github.com/intake/awkward-pandas) for non-numerical data (including simple ragged arrays and strings). Its "package" type is a Pandas DataFrame.
 
+An Interpretation "machine" has several well-defined steps (described in [src/uproot/interpretation/__init__.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/interpretation/__init__.py)):
 
+  1. An Interpretation's `basket_array` method takes TBasket `data` and `byte_offsets` (after `fKeylen` subtraction) and produces an intermediate array. The intermediate array type is not seen by users; they're defined with the Interpretations themselves as implementation details.
+  2. An Interpretation's `final_array` method takes the full set of intermediate arrays, trims off parts of the first and last if the `entry_start` and `entry_stop` don't align with TBasket boundaries, concatenates them, and passes them to...
+   3. The Library's `finalize` method, to make an array of the appropriate type: NumPy, Awkward, or Pandas.
+   4. The `HasBranches.arrays` and `HasBranches.iterate` functions call the Library's `group` method directly, if it needs to group arrays from a TBranch's sub-TBranches into a package.
 
+Each TBranch has an `interpretation` property with the Interpretation that it will use by default. The default can be overridden in `TBranch.array` (singular). The choice of `interpretation` is derived from a variety of sources (this information is not all in one place in ROOT), using the `interpretation_of` function in [src/uproot/interpretation/identify.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/interpretation/identify.py).
 
+This function uses TLeaf types, TStreamerInfo, directives from C++ comments that ROOT inserted into TBranch and TLeaf titles—anything we can find that will shed light on how a particular TBranch is supposed to be interpreted. Some deserialization errors are not solved by walking through the byte-for-byte interpretation, but by finding a difference between two TBranches that indicates that a different Interpretation object should be constructed (i.e. passing `header=False` instead of `header=True`). This module also has a fairly complete C++ type parser, to recognize composed STL container types (implemented in [src/uproot/containers.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/containers.py)).
+
+(If the data can be `AsStridedObjects`, this function builds up the `AsObjects` interpretation first, then calls `simplify` to see if it can be simplified to an `AsStridedObjects`.)
 
 ### AwkwardForth
 
