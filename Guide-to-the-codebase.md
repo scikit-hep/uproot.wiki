@@ -262,7 +262,13 @@ This function uses TLeaf types, TStreamerInfo, directives from C++ comments that
 
 ### AwkwardForth
 
+A new feature of Uproot 5 is that `AsObjects` and `AsStrings` can be interpreted with AwkwardForth, rather than Python. AwkwardForth is a subset of [Standard Forth](https://forth-standard.org/) with built-in functions for interpreting bytes and filling array buffers. The [reference manual for AwkwardForth](https://awkward-array.org/doc/main/reference/awkwardforth.html) can be useful if you need to interpret the Forth code itself.
 
+Only `AsStrings` takes a fixed Forth program; the general purpose of AwkwardForth is for data whose types are discovered at runtime. The `AsObjects` Interpretation constructs Forth code from strings based on the data it finds. In fact, the Interpretation starts using the old Uproot 4 Python-based object reading, and builds the Forth code while reading the data, when it has the maximum amount of information (which headers are going to be present, and such) for at least the first whole entry. After one entry, possibly more (if any lists in the first entry happen to be empty), it builds a complete Forth program for interpreting that particular data type, builds a Forth virtual machine, and runs it for the rest of the entries. If it gets to the end of the dataset and still doesn't have a complete Forth program, at least it has the Python objects, which it converts into Awkward Arrays as in Uproot 4.
+
+Since `AsObjects.basket_array` may run in parallel, the Forth programs are built on a thread-local variable. (Accumulating Forth code is not thread-safe.) Only one thread can make the finalized Forth source code (there's a lock for that), and each thread individually makes its own Forth virtual machine. The virtual machine state is also not thread-safe, but each runs in its own thread.
+
+All of this should be local to a single AsObjects instance—the Forth-building/running of any one AsObjects instance should not be visible to any others, and each TBranch instance has its own AsObjects instance.
 
 ### File writing
 
