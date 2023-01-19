@@ -272,4 +272,36 @@ All of this should be local to a single AsObjects instance—the Forth-building/
 
 ### File writing
 
+File-writing is an entirely separate system from file-reading, and it is much less capable—many data types can be read from a range of ROOT versions, only a few data types representing a single version can be written. However, the file-writing code can't ignore structures of interest to ROOT and not Uproot, the way that file-reading can. For instance, the TFree record must be correctly constructed when writing a file, but it is ignored by the Uproot reader.
+
+Accordingly, there's a `WritableFile`, `WritableDirectory`, `WritableTree`, and `WritableBranch` defined in [src/uproot/writing/writable.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/writing/writable.py), which are writable versions of `ReadOnlyFile`, `ReadOnlyDirectory`, `TTree`, and `TBranch`. Some read methods, such as `show`, are implemented for the writable classes by having them initiate a read of the file they are writing. Since the reading functions assume that the file structure doesn't change, these functions open new file handles every time they're called.
+
+The scope of file-writing is:
+
+  * [uproot.create](https://uproot.readthedocs.io/en/latest/uproot.writing.writable.create.html), [uproot.recreate](https://uproot.readthedocs.io/en/latest/uproot.writing.writable.recreate.html), [uproot.update](https://uproot.readthedocs.io/en/latest/uproot.writing.writable.update.html) either creates a new file (the first two) or updates a file already created by ROOT. In the latter case, we have to recognize data structures as ROOT has made them, in any configuration that is legal for ROOT. When creating a new file from scratch, we can choose our own configuration, as long as it's within the set of legal configurations.
+  * only local files can be written, no remote (which would be terribly inefficient, anyway);
+  * creation of nested TDirectories (by naming objects in assignments with names containing "`/`");
+  * writing TObjStrings (arbitrary string data);
+  * writing histograms;
+  * writing TTrees containing numerical data, rectilinear arrays (like NumPy), and up to one level of raggedness (single `ListArray`/`ListOffsetArray` from Awkward Array).
+
+The interface for writing is:
+
+```python
+with uproot.recreate("some_file.root") as file:
+    file["name/of/object"] = python_object
+```
+
+with interpreters that translate certain types of `python_object` into ROOT C++ equivalents defined in [src/uproot/writing/identify.py](https://github.com/scikit-hep/uproot5/blob/main/src/uproot/writing/identify.py).
+
+To support this interface, the file must remain open and get updated. Our implementation strategy is to convert valid ROOT-file states before any user command into valid ROOT-file states after the user command—there is no "flushing" or "synchronizing" after the fact (except what the operating system does between a file's `write` and actual bytes actually getting written to disk). Therefore, the context manager (`with` statement) isn't strictly needed: terminating Python without closing `file` won't put the ROOT file into an invalid state. But it's good Python practice, so we always recommend it.
+
+The file on disk is supported by a scaffolding of Python objects that remember where various seek points are so that they can update them. For instance, if a user calls [WritableTree.extend](https://uproot.readthedocs.io/en/latest/uproot.writing.writable.WritableTree.html#extend) to add a TBasket to every TBranch in a `WritableTree`, the number of entries in the TTree, among other things, needs to change. There's a Cursor pointing to the seek location in the file where the TTree's number of entries is stored; that number gets updated in the file in-place. (This involves seeking to that location and overwriting the number, which is why this would be terribly inefficient in a remote protocol, due to the many round trips).
+
+
+
+
+
+
+
 
